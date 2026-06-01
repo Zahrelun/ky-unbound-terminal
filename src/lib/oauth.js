@@ -4,15 +4,16 @@ import { URL } from 'url';
 import open from 'open';
 import { getOAuthConfig, getTokens, saveTokens } from './config.js';
 
-const REDIRECT_URI = 'http://localhost:3456/oauth2callback';
+const DEFAULT_REDIRECT_URI = 'http://localhost:3456/oauth2callback';
 const SCOPES = [
   'https://www.googleapis.com/auth/userinfo.email',
   'https://www.googleapis.com/auth/userinfo.profile',
 ];
 
 export function createOAuth2Client() {
-  const { client_id, client_secret } = getOAuthConfig();
-  return new google.auth.OAuth2(client_id, client_secret, REDIRECT_URI);
+  const { client_id, client_secret, redirect_uri } = getOAuthConfig();
+  const resolvedRedirect = redirect_uri || DEFAULT_REDIRECT_URI;
+  return new google.auth.OAuth2(client_id, client_secret, resolvedRedirect);
 }
 
 export async function refreshAccessToken(oauth2Client) {
@@ -42,6 +43,12 @@ export async function verifyToken(oauth2Client) {
 }
 
 export async function startLoginFlow() {
+  const { redirect_uri } = getOAuthConfig();
+  const resolvedRedirect = redirect_uri || DEFAULT_REDIRECT_URI;
+  const redirectUrl = new URL(resolvedRedirect);
+  const port = parseInt(redirectUrl.port, 10) || 80;
+  const callbackPath = redirectUrl.pathname || '/oauth2callback';
+
   const oauth2Client = createOAuth2Client();
 
   const authUrl = oauth2Client.generateAuthUrl({
@@ -53,7 +60,7 @@ export async function startLoginFlow() {
   console.log('Opening browser for Google login...');
   await open(authUrl);
 
-  const code = await waitForAuthCode();
+  const code = await waitForAuthCode(port, callbackPath);
   const { tokens } = await oauth2Client.getToken(code);
 
   oauth2Client.setCredentials(tokens);
@@ -71,11 +78,11 @@ export async function startLoginFlow() {
   return toSave;
 }
 
-function waitForAuthCode() {
+function waitForAuthCode(port, callbackPath) {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
-      const url = new URL(req.url, 'http://localhost:3456');
-      if (url.pathname !== '/oauth2callback') {
+      const url = new URL(req.url, `http://localhost:${port}`);
+      if (url.pathname !== callbackPath) {
         res.writeHead(404);
         res.end();
         return;
@@ -98,8 +105,8 @@ function waitForAuthCode() {
       }
     });
 
-    server.listen(3456, '127.0.0.1', () => {
-      console.log('Waiting for OAuth callback on http://localhost:3456 ...');
+    server.listen(port, '127.0.0.1', () => {
+      console.log(`Waiting for OAuth callback on http://localhost:${port}${callbackPath} ...`);
     });
 
     server.on('error', reject);
