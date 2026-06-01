@@ -1,0 +1,14 @@
+{
+  "name": "ky-unbound-terminal",
+  "version": "1.0.0",
+  "type": "module",
+  "bin": {
+    "notebooklm": "./bin/notebooklm"
+  },
+  "dependencies": {
+    "commander": "^12.0.0",
+    "conf": "^10.2.0",
+    "googleapis": "^140.0.0",
+    "open": "^10.0.0"
+  }
+}
